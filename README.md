@@ -59,7 +59,7 @@ ufw allow 49160:49259/udp
 
 1. Mở đúng dự án [Firebase Console](https://console.firebase.google.com/). Giữ gói Spark nếu các dịch vụ trong dự án phù hợp hạn mức. Trong Authentication → Sign-in method bật **Email/Password** và **Anonymous**. Không cần tạo Firestore, deploy hàm hay bật Blaze cho mã này.
 2. Trong Project settings → General, chọn ứng dụng Android `vn.edu.course.follow`. Thêm SHA-1 và SHA-256 lấy từ `.\gradlew.bat :app:signingReport` cho từng khóa ký thực tế. Tải `google-services.json` vào `app/` **trên máy build**. Ghi lại Project ID và App ID Android dạng `1:…:android:…`. Không dùng mã số project thay App ID.
-3. Vào App Check, đăng ký [Play Integrity](https://firebase.google.com/docs/app-check/android/play-integrity-provider) cho release theo kênh phân phối. Khi thử debug, lấy mã riêng của máy từ `DebugAppCheckProvider` trong Logcat và thêm bằng **Manage debug tokens** theo [hướng dẫn Firebase](https://firebase.google.com/docs/app-check/android/debug-provider). Không đăng mã lên Git hoặc gửi trong báo lỗi. Backend luôn kiểm tra ID token, trạng thái thu hồi, App Check và đúng App ID.
+3. Vào App Check, đăng ký [Play Integrity](https://firebase.google.com/docs/app-check/android/play-integrity-provider) cho release theo kênh phân phối. Android Studio có thể [tự đăng ký bản debug](#debug-trong-android-studio). Không đăng mã lên Git hoặc gửi trong báo lỗi. Backend luôn kiểm tra ID token, trạng thái thu hồi, App Check và đúng App ID.
 4. Bật Firebase Cloud Messaging API (HTTP v1). Trong Google Cloud Console cùng dự án → IAM & Admin → Service Accounts, tạo tài khoản riêng cho API. Tạo custom role cho `firebaseauth.users.get` để kiểm tra thu hồi và `cloudmessaging.messages.create` để gửi FCM. Gán role trên đúng dự án. Không cấp Owner, Editor hoặc quyền Firestore. Xem [xác minh phiên](https://firebase.google.com/docs/auth/admin/manage-sessions), [App Check backend riêng](https://firebase.google.com/docs/app-check/custom-resource-backend) và [gửi FCM](https://firebase.google.com/docs/cloud-messaging/send/admin-sdk).
 5. Trong Keys của tài khoản dịch vụ, tạo khóa JSON nếu chính sách tổ chức cho phép. Chuyển qua SSH vào thư mục bảo mật trên VPS. Tệp phải là `service_account` có khóa RSA và `project_id` khớp. Chỉ API được mount đọc tệp ở `/run/firebase.json`. Giữ nó ngoài APK, image, Git và bản backup mã nguồn. Xoay khóa định kỳ, xác minh khóa mới trước khi vô hiệu hóa khóa cũ.
 6. Trên máy build có thể chạy `.\gradlew.bat :app:processDebugGoogleServices :app:processReleaseGoogleServices` rồi `node scripts/check-firebase.mjs` để đối chiếu tài nguyên Android với cấu hình Auth. Lệnh thứ hai đọc cấu hình qua Internet, không kiểm tra đăng nhập, FCM hay quyền service account.
@@ -143,7 +143,15 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 & $adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Dùng cùng APK debug trên hai máy thử, thay `SERIAL` từng máy. Mỗi bản cài debug cần đăng ký mã App Check riêng. Giữ bản debug trên MuMu để phát triển.
+Dùng cùng APK debug trên hai máy thử, thay `SERIAL` từng máy. Giữ bản debug trên MuMu để phát triển.
+
+### Debug trong Android Studio
+
+Chọn biến thể **debug**, kết nối máy thử qua USB hoặc mở máy ảo trong danh sách ADB rồi bấm **Run**. Gradle khởi chạy [công cụ đăng ký](scripts/register-debug.mjs) trên máy lập trình trong khoảng 90 giây. Công cụ chỉ xử lý tiến trình Follow mới mở ở màn hình trước, có cờ debug, có APK trùng mã băm với bản debug cục bộ và có mã App Check đúng ứng dụng. Công cụ chỉ đăng ký khi Firebase xác nhận mã bị từ chối. Mã và khóa quản trị không được ghi vào nhật ký hoặc nhúng vào APK.
+
+Trên máy lập trình mới, cài Node.js 22 trở lên, chạy `npm --prefix backend ci`, đặt cấu hình Android và URL API như trên. Dùng tài khoản dịch vụ riêng có quyền đăng ký mã debug cho đúng dự án qua `GOOGLE_APPLICATION_CREDENTIALS` hoặc tệp cục bộ `secrets/firebase.json`. Không chia sẻ khóa máy chủ cho người nhận APK. Chỉ kết nối thiết bị thử tin cậy. Đặt `HOMEWATCH_DEBUG_REGISTRATION=false` trong `local.properties` để tắt đăng ký và ngăn đăng ký lại khi thu hồi mã.
+
+Xem trạng thái trong `build/debug-registration.log`. Nếu lần đăng nhập đầu xảy ra trước khi Firebase xác nhận, hãy mở lại Follow. Khi cài bằng ADB thủ công, mở Follow rồi chạy `node scripts/register-debug.mjs` từ thư mục gốc để kiểm tra tất cả bản debug đang mở trên các máy kết nối. Nếu không có quyền quản trị, dùng [quy trình đăng ký thủ công của Firebase](https://firebase.google.com/docs/app-check/android/debug-provider).
 
 ### APK gửi trực tiếp cho điện thoại Android
 
