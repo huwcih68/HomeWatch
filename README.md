@@ -2,7 +2,7 @@
 
 Một APK Android với hai vai trò. Phụ huynh đăng nhập bằng email và mật khẩu. Máy con xác nhận ghép nối bằng QR hoặc mã, tự bật GPS và đồng ý riêng cho từng phiên chia sẻ màn hình. Tên cài đặt **Follow** và package `vn.edu.course.follow` được giữ để tương thích với ứng dụng Firebase hiện có.
 
-**Trạng thái** — Đây là mã đã chuyển sang backend VPS và kiểm thử cục bộ. Chưa triển khai tên miền hoặc máy chủ thật. Xem [kết quả và giới hạn](docs/TESTING.md). APK thiếu URL sẽ báo lỗi cấu hình khi kết nối.
+**Trạng thái ngày 27/12/2026** — Backend đã triển khai trên [VPS Oracle dùng Caddy](docs/WHOSECHEESE.md). [Kiểm tra sức khỏe API](https://api.whosecheese.click/health) trả HTTP 200 khi PostgreSQL và Redis sẵn sàng. Đặt `HOMEWATCH_API_URL=https://api.whosecheese.click` khi build Android. Cần [kiểm thử trên hai điện thoại](docs/TESTING.md) trước khi phát hành.
 
 ```text
 Android Compose → ViewModel → Repository → OkHttp HTTPS/WSS
@@ -28,7 +28,7 @@ Dùng Ubuntu Server 24.04 LTS, IPv4 công cộng tĩnh, đồng hồ đồng b�
 
 ```bash
 apt-get update
-apt-get install -y ca-certificates curl openssl python3 ufw certbot python3-certbot-dns-cloudflare
+apt-get install -y ca-certificates curl openssl python3 unzip ufw certbot python3-certbot-dns-cloudflare
 install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
 chmod a+r /etc/apt/keyrings/docker.asc
@@ -75,11 +75,16 @@ Không cần tạo tài khoản bản đồ, đăng ký thẻ, API key hoặc b�
 
 ## 4. Tên miền, TLS và cấu hình máy chủ
 
+Xem [cấu hình cho api.whosecheese.click và cách kiểm tra lỗi 525](docs/WHOSECHEESE.md).
+
 1. Chuyển nameserver tên miền sang Cloudflare, chờ zone hoạt động. Tạo bản ghi A `api` trỏ tới VPS, chọn **Proxied**. Tạo A `turn` cùng IPv4, chọn **DNS only**. TURN dùng giao thức và cổng riêng. Khi dùng chung IP, TURN làm lộ địa chỉ origin. Chặn truy cập trực tiếp vào API theo các bước trên.
 2. Bật [Full (strict)](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/), Always Use HTTPS và [WebSockets](https://developers.cloudflare.com/network/websockets/). Tạo Cache Rule bỏ qua cache cho host API, tắt ghi log dữ liệu nhạy cảm. Không đặt JavaScript Challenge hoặc CAPTCHA lên endpoint ứng dụng. Đặt quy tắc chống lạm dụng cho handshake và REST phù hợp lưu lượng NAT di động. Không dùng proxy HTTP cho [bản ghi TURN](https://developers.cloudflare.com/dns/proxy-status/).
-3. Trên máy phát triển, chạy `python scripts/package-vps.py` để tạo `build/HomeWatch-VPS.zip`. Chuyển ZIP qua SSH và giải nén vào `/opt/homewatch`. Nếu chép thủ công, lấy `backend/`, `deploy/`, `docker-compose.yml`, `docker-compose.test.yml` và `.env.example`, bỏ qua `node_modules`, `dist`, log và mọi credential. Chạy các lệnh dưới đây **một lần** cho bản cài mới. Đặt `DOMAIN` là tên miền gốc, `PUBLIC_IPV4` là IP công cộng. Nếu VPS sau NAT 1:1, đặt `TURN_BIND_IPV4` là IP cục bộ và chuyển tiếp nguyên cổng. Điền cả hai biến Firebase. Không thêm dấu nháy hoặc đường dẫn vào tên miền.
+3. Trên máy phát triển, chạy `python scripts/package-vps.py` để tạo `build/HomeWatch-VPS.zip`. Chuyển ZIP qua SSH lên VPS rồi dùng sudo đặt tệp tại `/root/HomeWatch-VPS.zip`. Chạy các lệnh dưới đây **một lần** cho bản cài mới trong thư mục trống. Nếu đã có bản cài, xem [quy trình cập nhật](docs/BACKEND.md). Đặt `DOMAIN` là tên miền gốc, `PUBLIC_IPV4` là IP công cộng. Nếu VPS sau NAT 1:1, đặt `TURN_BIND_IPV4` là IP cục bộ và chuyển tiếp nguyên cổng. Điền cả hai biến Firebase. Không thêm dấu nháy hoặc đường dẫn vào tên miền.
 
 ```bash
+# Cài mới trên VPS, giả sử ZIP ở /root. Giải nén trước khi đặt umask 077 cho bí mật.
+install -d -m 750 /opt/homewatch
+(umask 022 && unzip -n /root/HomeWatch-VPS.zip -d /opt/homewatch)
 cd /opt/homewatch
 umask 077
 install -d -m 700 secrets secrets/nginx secrets/coturn backups
@@ -138,7 +143,21 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 & $adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Dùng cùng APK trên hai máy thử, thay `SERIAL` từng máy. Đăng ký App Check debug riêng. Bản phát hành dùng Android Studio → Generate Signed App Bundle or APK, khóa riêng và App Check release. Không phát hành APK debug.
+Dùng cùng APK debug trên hai máy thử, thay `SERIAL` từng máy. Mỗi bản cài debug cần đăng ký mã App Check riêng. Giữ bản debug trên MuMu để phát triển.
+
+### APK gửi trực tiếp cho điện thoại Android
+
+Chỉ gửi `build/Follow.apk` đã ký. Người nhận không cần mã debug, tài khoản Firebase Console hay máy tính. Họ vẫn cần cho phép cài đặt từ nguồn đã chọn, đăng nhập hoặc ghép nối, rồi cấp quyền cho tính năng muốn dùng. Máy đã cài bản debug cùng package không thể cập nhật trực tiếp sang bản release do khác chữ ký. Gỡ bản debug sẽ xóa dữ liệu cục bộ, vì vậy hãy xử lý liên kết cũ trước khi chuyển.
+
+Trên máy build Windows, giữ khóa ký trong `%USERPROFILE%\.android\homewatch-signing`. Sao lưu khóa và mật khẩu an toàn, tách biệt với APK. Dùng lại khóa này cho các bản cập nhật và tăng `versionCode` mỗi lần phát hành.
+
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+.\gradlew.bat --no-daemon --no-configuration-cache "-Porg.gradle.java.installations.auto-detect=false" "-Porg.gradle.java.installations.paths=$env:JAVA_HOME" :app:testDebugUnitTest :app:assembleRelease :app:lintRelease
+if ($LASTEXITCODE -eq 0) { .\scripts\sign-release.ps1 }
+```
+
+Kiểm tra [Play Integrity API](https://console.cloud.google.com/apis/library/playintegrity.googleapis.com?project=homewatch-fc004) đã bật cho đúng dự án. Firebase cần SHA-256 của khóa phát hành. Với [phân phối ngoài Google Play](https://firebase.google.com/docs/app-check/android/play-integrity-provider), App Check yêu cầu `MEETS_DEVICE_INTEGRITY`, không bắt buộc `PLAY_RECOGNIZED` hoặc `LICENSED`. Máy ảo, máy root hoặc thiết bị thiếu Google Play có thể bị từ chối. Chạy thử các bước sau trên hai điện thoại thật trước khi gửi rộng rãi.
 
 1. Máy phụ huynh dùng Wi-Fi, đăng nhập và tạo mã. Máy con dùng dữ liệu di động, xác nhận tên và ghép mã trong 5 phút. Nhập lại mã phải bị từ chối.
 2. Chỉ bật GPS sau khi đồng ý quyền và thông báo. Kiểm tra marker, độ chính xác, lịch sử, mất mạng, điểm cuối và dừng từ thông báo. Xem [kịch bản GPS](docs/GPS.md).

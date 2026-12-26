@@ -11,7 +11,7 @@ const {unauthorized}=require('../dist/errors');
 const config={
   DATABASE_URL:process.env.TEST_RUNTIME_DATABASE_URL||process.env.TEST_DATABASE_URL,REDIS_URL:process.env.TEST_REDIS_URL,
   FIREBASE_APP_ID:'test',FIREBASE_PROJECT_ID:'demo',TURN_HOST:'turn.example.test',
-  TURN_SECRET:randomBytes(32).toString('hex'),PORT:0,
+  TURN_SECRET:randomBytes(32).toString('hex'),TURN_PORT:3479,PORT:0,
 };
 const adminUrl=process.env.TEST_DATABASE_URL;
 for(const url of [config.DATABASE_URL,adminUrl,config.REDIS_URL]) {
@@ -176,7 +176,11 @@ test('Screen consent, TURN, peer-only WebSocket signaling, REST catch-up, unlink
     await call('cs','acceptScreen',body);
     await call('cs','acceptScreen',body,409);
     assert.equal((await call('ps','getScreen',body)).status,'active');
-    assert.ok((await call('ps','getIceServers',body)).iceServers[1].credential);
+    const {iceServers}=await call('ps','getIceServers',body);
+    assert.ok(iceServers[1].credential);
+    assert.deepEqual(iceServers[0].urls,['stun:turn.example.test:3479']);
+    assert.deepEqual(iceServers[1].urls,['turn:turn.example.test:3479?transport=udp',
+      'turn:turn.example.test:3479?transport=tcp','turns:turn.example.test:5349?transport=tcp']);
     const data={sessionId,messageId:'c0',type:'offer',data:JSON.stringify({generation:1,
       sdp:'v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=fingerprint:sha-256 AA\r\na=sendonly\r\n'})};
     const received=wait(parent,'signal'),ack=wait(child,'ack'),requestId=randomUUID();

@@ -48,8 +48,9 @@ fun FollowRoot(model: FamilyViewModel) {
     }
     val child = state.account?.child == true
     val device = state.device
-    LaunchedEffect(child, state.loading, state.syncError, device?.linkId) {
-        if (!state.loading && !state.syncError && child && device == null) {
+    val syncError = state.syncError
+    LaunchedEffect(child, state.loading, syncError, device?.linkId) {
+        if (!state.loading && syncError == null && child && device == null) {
             stopScreen(context)
             stopLocation(context)
         }
@@ -58,9 +59,9 @@ fun FollowRoot(model: FamilyViewModel) {
         Box(Modifier.fillMaxSize()) {
             when {
                 state.account == null -> Entry(state, model)
-                state.syncError -> Centered {
+                syncError != null -> Centered {
                     Text("Chưa đồng bộ được thiết bị", style = MaterialTheme.typography.titleLarge)
-                    Text("Kiểm tra mạng và thử kết nối lại.")
+                    Text(syncError)
                     Button(model::refresh) { Text("Thử lại") }
                     if (!child) TextButton(model::signOut) { Text("Đăng xuất") }
                     else TextButton({ stopScreen(context); stopLocation(context) }) { Text("Dừng mọi chia sẻ") }

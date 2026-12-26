@@ -70,6 +70,7 @@ services:
       FIREBASE_APP_ID: ${FIREBASE_APP_ID:?required}
       GOOGLE_APPLICATION_CREDENTIALS: /run/firebase.json
       TURN_HOST: turn.${DOMAIN:?required}
+      TURN_PORT: ${TURN_PORT:-3478}
       TURN_SECRET: ${TURN_SECRET:?required}
       NODE_OPTIONS: --max-old-space-size=240
     volumes:
@@ -117,6 +118,7 @@ services:
     mem_limit: 192m
     environment:
       TURN_HOST: turn.${DOMAIN:?required}
+      TURN_PORT: ${TURN_PORT:-3478}
       TURN_SECRET: ${TURN_SECRET:?required}
       PUBLIC_IPV4: ${PUBLIC_IPV4:?required}
       TURN_BIND_IPV4: ${TURN_BIND_IPV4:-}
@@ -125,7 +127,7 @@ services:
       - ${SECRETS_DIR:-./secrets}/coturn:/etc/edge:ro
     entrypoint: ["/bin/sh","/run/start.sh"]
     healthcheck:
-      test: ["CMD-SHELL", 'turnutils_stunclient -p 3478 "$${TURN_BIND_IPV4:-$$PUBLIC_IPV4}" 2>&1 | grep -qi "reflexive addr"']
+      test: ["CMD-SHELL", 'turnutils_stunclient -p "$$TURN_PORT" "$${TURN_BIND_IPV4:-$$PUBLIC_IPV4}" 2>&1 | grep -qi "reflexive addr"']
       interval: 30s
       timeout: 8s
       retries: 4

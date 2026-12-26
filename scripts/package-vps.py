@@ -1,7 +1,7 @@
 """Package a clean Linux deployment bundle using a fixed source allowlist."""
 import re
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 root = Path(__file__).resolve().parents[1]
 paths = [
@@ -9,6 +9,8 @@ paths = [
     "backend/Dockerfile", "backend/.dockerignore", "backend/package.json",
     "backend/package-lock.json", "backend/tsconfig.json", "backend/openapi.json",
     "backend/README.md", "deploy/cloudflare.py", "deploy/nginx/default.conf.template",
+    "deploy/oracle/docker-compose.override.yml", "deploy/oracle/caddy.conf.template",
+    "deploy/oracle/homewatch.caddy",
 ]
 for pattern in ("backend/src/*.ts", "backend/test/*.cjs", "backend/migrations/*.sql",
                 "deploy/**/*.sh", "docs/*.md", "docs/BeVietnamPro-OFL.txt"):
@@ -29,8 +31,15 @@ for name in sorted(set(paths)):
     entries[name] = data
 with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
     for name, data in entries.items():
-        archive.writestr(name, data)
+        # unzip preserves writestr's default 0600, which blocks the non-root
+        # PostgreSQL, migration and Coturn users. Only package non-secret files.
+        info = ZipInfo(name)
+        info.create_system = 3  # Unix permissions, including when built on Windows
+        info.external_attr = 0o100644 << 16
+        archive.writestr(info, data, compress_type=ZIP_DEFLATED)
 with ZipFile(output) as archive:
     if archive.testzip() or set(archive.namelist()) != set(entries):
         raise SystemExit("Archive verification failed")
+    if any(i.create_system != 3 or i.external_attr >> 16 != 0o100644 for i in archive.infolist()):
+        raise SystemExit("Invalid Linux file permissions in archive")
 print(f"{output} ({len(entries)} files)")
