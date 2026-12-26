@@ -16,6 +16,26 @@ val local = Properties().apply {
 }
 val origin = (providers.environmentVariable("HOMEWATCH_API_URL").orNull
     ?: local.getProperty("HOMEWATCH_API_URL", "")).trim().removeSuffix("/")
+
+// Android Studio installs the APK after Gradle returns. Start a bounded, host-only
+// helper for Debug runs. No Firebase admin material is passed to Android.
+val ideRun = providers.gradleProperty("android.injected.invoked.from.ide").orNull == "true"
+val debugRegistration = local.getProperty("HOMEWATCH_DEBUG_REGISTRATION", "true") == "true"
+val hasCredentials = rootProject.file("secrets/firebase.json").isFile ||
+    providers.environmentVariable("GOOGLE_APPLICATION_CREDENTIALS").isPresent
+if (configured && debugRegistration && hasCredentials && ideRun) {
+    val adb = androidComponents.sdkComponents.adb
+    val registerDebug = tasks.register<Exec>("registerDebugAppCheck") {
+        dependsOn("packageDebug")
+        workingDir(rootProject.projectDir)
+        val node = local.getProperty("HOMEWATCH_NODE", "node")
+        commandLine(node, "scripts/register-debug.mjs", "--launch", adb.get().asFile.absolutePath)
+        isIgnoreExitValue = true
+    }
+    tasks.matching { it.name == "assembleDebug" || it.name == "installDebug" }.configureEach {
+        dependsOn(registerDebug)
+    }
+}
 require(origin.isEmpty() || runCatching {
     val uri = URI(origin)
     uri.scheme == "https" && uri.host != null && uri.rawUserInfo == null &&
