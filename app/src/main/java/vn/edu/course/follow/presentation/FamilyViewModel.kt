@@ -13,6 +13,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import vn.edu.course.follow.BuildConfig
 import vn.edu.course.follow.data.ApiException
+import vn.edu.course.follow.data.AppCheckUnavailable
 import vn.edu.course.follow.domain.*
 import vn.edu.course.follow.location.GpsState
 import javax.inject.Inject
@@ -26,7 +27,7 @@ data class FamilyState(
     val loading: Boolean = false,
     val busy: Boolean = false,
     val error: String? = null,
-    val syncError: Boolean = false,
+    val syncError: String? = null,
     val notificationError: Boolean = false
 ) {
     val device get() = devices.find { it.id == selectedId } ?: devices.firstOrNull()
@@ -49,22 +50,26 @@ class FamilyViewModel @Inject constructor(private val repo: FamilyRepository) : 
         if (user == null) return
         timeout = viewModelScope.launch {
             delay(12_000)
-            if (state.value.loading) mutable.update { it.copy(syncError = true) }
+            mutable.update {
+                if (it.loading && it.syncError == null) it.copy(syncError = "Đồng bộ mất nhiều thời gian hơn dự kiến. Hãy thử lại.") else it
+            }
         }
         watch = viewModelScope.launch {
             val preferred = if (!user.child) repo.selected(user.uid) else null
             repo.devices(user).retryWhen { cause, attempt ->
                 if (cause is ApiException && cause.denied) return@retryWhen false
-                if (attempt >= 1) mutable.update { it.copy(syncError = true) }
-                delay((1500L shl attempt.coerceAtMost(4).toInt()))
+                if (cause is AppCheckUnavailable || attempt >= 1) {
+                    mutable.update { it.copy(syncError = syncErrorLabel(cause)) }
+                }
+                delay(if (cause is AppCheckUnavailable) 60_000L else 1500L shl attempt.coerceAtMost(4).toInt())
                 true
-            }.catch {
-                mutable.update { it.copy(loading = false, syncError = true, devices = emptyList(), error = "Không thể đồng bộ thiết bị. Kiểm tra mạng và quyền truy cập.") }
+            }.catch { cause ->
+                mutable.update { it.copy(loading = false, syncError = syncErrorLabel(cause), devices = emptyList()) }
             }.collect { devices ->
                 timeout?.cancel()
                 mutable.update { old ->
                     val id = old.selectedId ?: preferred
-                    old.copy(loading = false, syncError = false, devices = devices,
+                    old.copy(loading = false, syncError = null, devices = devices,
                         selectedId = devices.find { it.id == id }?.id ?: devices.firstOrNull()?.id,
                         pair = if (devices.any { it.id !in old.devices.map(Device::id) }) null else old.pair)
                 }
@@ -142,6 +147,13 @@ class FamilyViewModel @Inject constructor(private val repo: FamilyRepository) : 
     }
 }
 
+internal fun syncErrorLabel(cause: Throwable): String = when {
+    cause is ApiException && cause.status == 400 ->
+        "Máy chủ từ chối yêu cầu đồng bộ. Hãy kiểm tra ngày giờ tự động trên thiết bị."
+    cause is Exception -> errorLabel(cause)
+    else -> "Không thể tải danh sách thiết bị. Hãy thử lại."
+}
+
 internal fun errorLabel(e: Exception): String {
     // The Android Auth SDK can wrap server codes in a generic FirebaseException.
     // Only match known codes. Raw SDK messages can contain private details.
@@ -168,6 +180,13 @@ internal fun firebaseSetupError(code: String?, detail: String?): String? {
 }
 
 private fun serviceErrorLabel(e: Exception) = when (e) {
+    is AppCheckUnavailable -> when {
+        e.cause is FirebaseNetworkException || e.cause is IOException ->
+            "Không kết nối được với Firebase App Check. Hãy kiểm tra mạng và thử lại."
+        BuildConfig.DEBUG ->
+            "Firebase App Check chưa xác minh được bản thử nghiệm này. Kiểm tra đăng ký mã debug của thiết bị rồi mở lại Follow."
+        else -> "Firebase App Check chưa xác minh được ứng dụng. Hãy kiểm tra Google Play và bản cài đặt trên thiết bị."
+    }
     is FirebaseNetworkException -> "Không có kết nối mạng. Hãy thử lại."
     is FirebaseTooManyRequestsException -> "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau."
     is FirebaseAuthException -> when (e.errorCode) {

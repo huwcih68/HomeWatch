@@ -2,8 +2,25 @@ package vn.edu.course.follow.presentation
 
 import org.junit.Assert.*
 import org.junit.Test
+import vn.edu.course.follow.data.ApiException
+import vn.edu.course.follow.data.AppCheckUnavailable
+import java.io.IOException
 
 class FirebaseSetupErrorTest {
+    @Test fun syncReportsAppCheckWithoutExposingSdkDetails() {
+        val label = syncErrorLabel(AppCheckUnavailable(Exception("Too many attempts: private-token")))
+        assertTrue(label.contains("App Check"))
+        assertFalse(label.contains("private-token"))
+        assertFalse(label.contains("kiểm tra mạng", ignoreCase = true))
+        assertTrue(syncErrorLabel(AppCheckUnavailable(IOException())).contains("mạng"))
+    }
+
+    @Test fun syncDistinguishesExpiredLoginClockAndServerFailure() {
+        assertTrue(syncErrorLabel(ApiException(401)).contains("phiên đăng nhập"))
+        assertTrue(syncErrorLabel(ApiException(400)).contains("ngày giờ"))
+        assertTrue(syncErrorLabel(ApiException(503)).contains("Máy chủ"))
+    }
+
     @Test fun genericSdkResponseExplainsMissingAuthWithoutEchoingDetails() {
         val result = requireNotNull(firebaseSetupError(null,
             "An internal error has occurred. [ CONFIGURATION_NOT_FOUND ] private@example.org"))

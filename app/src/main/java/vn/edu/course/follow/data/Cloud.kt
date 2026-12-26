@@ -2,6 +2,7 @@ package vn.edu.course.follow.data
 
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.SharedFlow
@@ -25,6 +26,8 @@ import kotlin.coroutines.resumeWithException
 class ApiException(val status: Int, val code: String = "") : IOException("HTTP $status") {
     val denied get() = status in setOf(401, 403, 404, 410)
 }
+
+internal class AppCheckUnavailable(cause: Exception) : IOException("Firebase App Check unavailable", cause)
 
 internal typealias JsonMap = Map<String, Any?>
 
@@ -52,7 +55,13 @@ object Cloud {
     private suspend fun request(action: String, uid: String, refresh: Boolean): Request.Builder {
         val user = auth.currentUser?.takeIf { it.uid == uid } ?: throw ApiException(401)
         val token = user.getIdToken(refresh).await().token ?: throw ApiException(401)
-        val proof = FirebaseAppCheck.getInstance().getAppCheckToken(refresh).await().token
+        val proof = try {
+            FirebaseAppCheck.getInstance().getAppCheckToken(refresh).await().token
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            throw AppCheckUnavailable(failure)
+        }
         if (auth.currentUser?.uid != uid) throw ApiException(401)
         return apiRequest(BuildConfig.HOMEWATCH_API_URL, action, token, proof)
     }

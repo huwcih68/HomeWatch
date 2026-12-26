@@ -2,6 +2,9 @@
 set -eu
 umask 077
 bind=${TURN_BIND_IPV4:-$PUBLIC_IPV4}
+port=${TURN_PORT:-3478}
+case "$port" in *[!0-9]*) exit 2;; esac
+test "$port" -ge 1024 && test "$port" -le 65535 && test "$port" -ne 5349 || exit 2
 case "$PUBLIC_IPV4$bind" in *[!0-9.]*) exit 2;; esac
 case "$TURN_HOST" in *[!a-zA-Z0-9.-]*) exit 2;; esac
 case "$TURN_SECRET" in *[!a-fA-F0-9]*) exit 2;; esac
@@ -13,7 +16,7 @@ cat > /tmp/turnserver.conf <<EOF
 listening-ip=$bind
 relay-ip=$bind
 external-ip=$external
-listening-port=3478
+listening-port=$port
 tls-listening-port=5349
 min-port=49160
 max-port=49259

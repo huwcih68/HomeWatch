@@ -101,11 +101,12 @@ export class Screen {
       const {s,link}=await this.read(tx,actor,b.sessionId,true);
       await audit(tx,actor.uid,'screen.ice',link.device_id,b.sessionId);
       const host=this.config.TURN_HOST;
+      const listener=host+':'+this.config.TURN_PORT;
       const username=Math.floor(+s.expires_at/1000)+':'+randomBytes(16).toString('hex');
       const credential=createHmac('sha1',this.config.TURN_SECRET).update(username).digest('base64');
       return {iceServers:[
-        {urls:['stun:'+host+':3478'],username:'',credential:''},
-        {urls:['turn:'+host+':3478?transport=udp','turn:'+host+':3478?transport=tcp','turns:'+host+':5349?transport=tcp'],username,credential}
+        {urls:['stun:'+listener],username:'',credential:''},
+        {urls:['turn:'+listener+'?transport=udp','turn:'+listener+'?transport=tcp','turns:'+host+':5349?transport=tcp'],username,credential}
       ]};
     });
   }

@@ -1,0 +1,9 @@
+# Copy beside docker-compose.yml only on the shared Caddy host.
+services:
+  nginx:
+    ports: !override
+      - "127.0.0.1:18381:8081/tcp"
+    volumes: !override
+      - ./deploy/oracle/caddy.conf.template:/etc/nginx/templates/default.conf.template:ro
+  coturn:
+    profiles: [turn]

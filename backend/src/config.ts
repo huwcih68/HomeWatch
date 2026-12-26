@@ -10,6 +10,7 @@ const environment = z.object({
   FIREBASE_APP_ID: z.string().min(1),
   GOOGLE_APPLICATION_CREDENTIALS: z.string().min(1),
   TURN_HOST: z.string().max(253).regex(/^[a-zA-Z0-9.-]+$/),
+  TURN_PORT: z.coerce.number().int().min(1024).max(65535).refine(port=>port!==5349).default(3478),
   TURN_SECRET: z.string().min(32),
 });
 export type Settings = z.infer<typeof environment>;
